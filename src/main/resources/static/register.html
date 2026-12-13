@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - SkillSwap</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <nav id="navbar" class="navbar"></nav>
+
+    <div class="container" style="max-width:480px;">
+        <div class="card">
+            <h2>Create Student Account</h2>
+            <div id="msg" class="alert"></div>
+            <form id="registerForm">
+                <div class="form-group">
+                    <label>Full Name</label>
+                    <input type="text" id="name" placeholder="e.g., Rahul Sharma" required>
+                </div>
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" id="email" placeholder="e.g., rahul@example.com" required>
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" placeholder="Enter a strong password" required>
+                </div>
+                <div class="form-group">
+                    <label>Department</label>
+                    <input type="text" id="department" placeholder="e.g., Computer Science / IT" required>
+                </div>
+                <button type="submit" class="btn" style="width:100%;">Register</button>
+            </form>
+            <p style="margin-top:14px; font-size:0.9rem;">
+                Already have an account? <a href="/login.html">Login here</a>
+            </p>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        renderNavbar("register");
+
+        document.getElementById("registerForm").addEventListener("submit", async function(e) {
+            e.preventDefault();
+            const msg = document.getElementById("msg");
+            msg.className = "alert";
+
+            const payload = {
+                name: document.getElementById("name").value.trim(),
+                email: document.getElementById("email").value.trim(),
+                password: document.getElementById("password").value,
+                department: document.getElementById("department").value.trim()
+            };
+
+            try {
+                await apiRequest("/api/students/register", "POST", payload, false);
+                msg.textContent = "Registration successful! Redirecting to login...";
+                msg.className = "alert alert-success";
+                setTimeout(() => window.location.href = "/login.html", 1200);
+            } catch (err) {
+                msg.textContent = err.message;
+                msg.className = "alert alert-error";
+            }
+        });
+    </script>
+</body>
+</html>

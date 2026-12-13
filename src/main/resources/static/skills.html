@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Skills - SkillSwap</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <nav id="navbar" class="navbar"></nav>
+
+    <div class="container">
+        <div class="card">
+            <h2>Add New Skill</h2>
+            <div id="msg" class="alert"></div>
+            <form id="skillForm">
+                <div class="grid">
+                    <div class="form-group">
+                        <label>Skill Name</label>
+                        <input type="text" id="skillName" placeholder="e.g., Java, Python, React" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Skill Type</label>
+                        <select id="skillType">
+                            <option value="TEACH">TEACH (I can teach this)</option>
+                            <option value="LEARN">LEARN (I want to learn this)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Proficiency Level</label>
+                        <select id="proficiencyLevel">
+                            <option value="BEGINNER">BEGINNER</option>
+                            <option value="INTERMEDIATE">INTERMEDIATE</option>
+                            <option value="ADVANCED">ADVANCED</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <input type="text" id="description" placeholder="Short details about this skill">
+                </div>
+                <button type="submit" class="btn">Add Skill</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>My Listed Skills</h2>
+            <div id="skillsList" class="grid"></div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        if (requireAuth()) {
+            renderNavbar("skills");
+
+            async function loadSkills() {
+                const list = document.getElementById("skillsList");
+                try {
+                    const skills = await apiRequest("/api/skills/my");
+                    if (skills.length === 0) {
+                        list.innerHTML = "<p>No skills added yet.</p>";
+                        return;
+                    }
+                    list.innerHTML = skills.map(s => `
+                        <div class="card" style="margin-bottom:0; border:1px solid #e2e8f0;">
+                            <span class="badge ${s.skillType === 'TEACH' ? 'badge-teach' : 'badge-learn'}">${s.skillType}</span>
+                            <span class="badge">${s.proficiencyLevel || 'BEGINNER'}</span>
+                            <h3 style="margin-top:8px;">${s.skillName}</h3>
+                            <p style="font-size:0.9rem; color:#475569; margin-bottom:12px;">${s.description || ''}</p>
+                            <button class="btn btn-danger" onclick="deleteSkill(${s.id})">Delete</button>
+                        </div>
+                    `).join("");
+                } catch (err) {
+                    list.innerHTML = `<p style="color:#dc2626;">${err.message}</p>`;
+                }
+            }
+
+            async function deleteSkill(id) {
+                try {
+                    await apiRequest(`/api/skills/${id}`, "DELETE");
+                    loadSkills();
+                } catch (err) {
+                    alert(err.message);
+                }
+            }
+            window.deleteSkill = deleteSkill;
+
+            document.getElementById("skillForm").addEventListener("submit", async function(e) {
+                e.preventDefault();
+                const msg = document.getElementById("msg");
+                msg.className = "alert";
+
+                const payload = {
+                    skillName: document.getElementById("skillName").value.trim(),
+                    skillType: document.getElementById("skillType").value,
+                    proficiencyLevel: document.getElementById("proficiencyLevel").value,
+                    description: document.getElementById("description").value.trim()
+                };
+
+                try {
+                    await apiRequest("/api/skills", "POST", payload);
+                    document.getElementById("skillForm").reset();
+                    msg.textContent = "Skill added successfully!";
+                    msg.className = "alert alert-success";
+                    loadSkills();
+                } catch (err) {
+                    msg.textContent = err.message;
+                    msg.className = "alert alert-error";
+                }
+            });
+
+            loadSkills();
+        }
+    </script>
+</body>
+</html>

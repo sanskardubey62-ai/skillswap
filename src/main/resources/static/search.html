@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Search Students - SkillSwap</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .search-box {
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 24px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            align-items: end;
+        }
+        .search-box .form-group { margin-bottom: 0; }
+        .search-actions { display: flex; gap: 10px; }
+        .student-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 18px;
+        }
+        .student-card {
+            background: #ffffff;
+            padding: 18px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .student-card h3 { margin: 0 0 6px 0; color: #1e293b; }
+        .student-meta { font-size: 0.9rem; color: #475569; margin: 3px 0; }
+        .skill-badge {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            margin: 3px 4px 3px 0;
+        }
+        .badge-teach { background: #dcfce7; color: #166534; }
+        .badge-learn { background: #dbeafe; color: #1e40af; }
+        .skills-container {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 0.88rem;
+        }
+        .btn-secondary {
+            background: #64748b;
+            color: #fff;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .btn-secondary:hover { background: #475569; }
+    </style>
+</head>
+<body>
+    <div id="navbar"></div>
+
+    <div class="container">
+        <h2>Find Students &amp; Mentors</h2>
+        <p>Search for students by skill, department, or interest.</p>
+
+        <form id="searchForm" class="search-box">
+            <div class="form-group">
+                <label for="skillInput">Skill</label>
+                <input type="text" id="skillInput" placeholder="e.g. Java, Python">
+            </div>
+            <div class="form-group">
+                <label for="deptInput">Department</label>
+                <input type="text" id="deptInput" placeholder="e.g. IT, Computer Science">
+            </div>
+            <div class="form-group">
+                <label for="interestInput">Interest</label>
+                <input type="text" id="interestInput" placeholder="e.g. Web, AI">
+            </div>
+            <div class="search-actions">
+                <button type="submit" class="btn">Search</button>
+                <button type="button" id="resetBtn" class="btn-secondary">Reset</button>
+            </div>
+        </form>
+
+        <div id="statusMsg" class="message"></div>
+        <div id="studentResults" class="student-grid"></div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        requireAuth();
+        if (typeof renderNavbar === "function") renderNavbar("search");
+
+        const searchForm = document.getElementById("searchForm");
+        const resetBtn = document.getElementById("resetBtn");
+        const studentResults = document.getElementById("studentResults");
+        const statusMsg = document.getElementById("statusMsg");
+
+        async function loadStudents(skill = "", department = "", interest = "") {
+            statusMsg.textContent = "Loading students...";
+            studentResults.innerHTML = "";
+
+            const params = new URLSearchParams();
+            if (skill.trim()) params.append("skill", skill.trim());
+            if (department.trim()) params.append("department", department.trim());
+            if (interest.trim()) params.append("interest", interest.trim());
+
+            const queryString = params.toString();
+            const url = queryString ? `/api/students/search?${queryString}` : "/api/students";
+
+            try {
+                const response = await fetch(url, {
+                    headers: { "Authorization": "Bearer " + getToken() }
+                });
+                if (!response.ok) throw new Error("Failed to load students (Status: " + response.status + ")");
+
+                const students = await response.json();
+                statusMsg.textContent = students.length === 0
+                    ? "No students found. Try adjusting your search filters."
+                    : `Found ${students.length} student(s):`;
+
+                renderStudents(students);
+            } catch (err) {
+                statusMsg.textContent = err.message;
+            }
+        }
+
+        function renderStudents(students) {
+            studentResults.innerHTML = "";
+            students.forEach(student => {
+                const card = document.createElement("div");
+                card.className = "student-card";
+                card.innerHTML = `
+                    <div>
+                        <h3>${student.name || "Unnamed Student"}</h3>
+                        <p class="student-meta"><strong>Department:</strong> ${student.department || "N/A"}</p>
+                        <p class="student-meta"><strong>Email:</strong> ${student.email || "N/A"}</p>
+                        <div class="skills-container" id="skills-${student.id}">
+                            <em>Click below to view skills.</em>
+                        </div>
+                    </div>
+                    <div>
+                        <button class="btn" onclick="loadStudentSkills(${student.id})">View Skills</button>
+                    </div>
+                `;
+                studentResults.appendChild(card);
+            });
+        }
+
+        async function loadStudentSkills(studentId) {
+            const container = document.getElementById(`skills-${studentId}`);
+            container.innerHTML = "Loading skills...";
+            try {
+                const response = await fetch(`/api/skills/student/${studentId}`, {
+                    headers: { "Authorization": "Bearer " + getToken() }
+                });
+                if (!response.ok) throw new Error("Unable to load skills.");
+
+                const skills = await response.json();
+                if (skills.length === 0) {
+                    container.innerHTML = "<em>No skills added yet.</em>";
+                    return;
+                }
+
+                container.innerHTML = skills.map(s => {
+                    const badgeClass = s.type === "TEACH" ? "badge-teach" : "badge-learn";
+                    return `<span class="skill-badge ${badgeClass}">${s.type}: ${s.skillName || s.name} (${s.proficiencyLevel || "N/A"})</span>`;
+                }).join("");
+            } catch (err) {
+                container.innerHTML = `<span style="color:red;">${err.message}</span>`;
+            }
+        }
+
+        searchForm.addEventListener("submit", function (e) {
+            e.preventDefault();
+            loadStudents(
+                document.getElementById("skillInput").value,
+                document.getElementById("deptInput").value,
+                document.getElementById("interestInput").value
+            );
+        });
+
+        resetBtn.addEventListener("click", function () {
+            document.getElementById("skillInput").value = "";
+            document.getElementById("deptInput").value = "";
+            document.getElementById("interestInput").value = "";
+            loadStudents();
+        });
+
+        loadStudents();
+    </script>
+</body>
+</html>

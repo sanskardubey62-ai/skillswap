@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - SkillSwap</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <nav id="navbar" class="navbar"></nav>
+
+    <div class="container">
+        <div class="card">
+            <h2 id="welcomeTitle">Welcome!</h2>
+            <p id="userMeta" style="color:#475569;"></p>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3>My Skills</h3>
+                <p id="skillsCount" style="font-size:1.8rem; font-weight:700; color:#0284c7;">0</p>
+                <a href="/skills.html" class="btn" style="margin-top:10px;">Manage Skills</a>
+            </div>
+            <div class="card">
+                <h3>Pending Requests</h3>
+                <p id="pendingCount" style="font-size:1.8rem; font-weight:700; color:#d97706;">0</p>
+                <a href="/requests.html" class="btn" style="margin-top:10px;">View Requests</a>
+            </div>
+            <div class="card">
+                <h3>Completed Swaps</h3>
+                <p id="completedCount" style="font-size:1.8rem; font-weight:700; color:#16a34a;">0</p>
+                <a href="/recommendations.html" class="btn" style="margin-top:10px;">AI Recommendations</a>
+            </div>
+            <div class="card">
+                <h3>My Average Rating</h3>
+                <p id="avgRating" style="font-size:1.8rem; font-weight:700; color:#7c3aed;">0.0 ★</p>
+                <a href="/feedback.html" class="btn" style="margin-top:10px;">View Feedback</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        if (requireAuth()) {
+            renderNavbar("dashboard");
+            const user = getUser();
+            document.getElementById("welcomeTitle").textContent = "Welcome, " + user.name + "!";
+            document.getElementById("userMeta").textContent =
+                `Department: ${user.department} | Email: ${user.email} | Role: ${user.role}`;
+
+            async function loadStats() {
+                try {
+                    const [skills, pending, completed, ratingData] = await Promise.all([
+                        apiRequest("/api/skills/my"),
+                        apiRequest("/api/requests/pending"),
+                        apiRequest("/api/requests/completed"),
+                        apiRequest(`/api/feedback/mentor/${user.id}`)
+                    ]);
+                    document.getElementById("skillsCount").textContent = skills.length;
+                    document.getElementById("pendingCount").textContent = pending.length;
+                    document.getElementById("completedCount").textContent = completed.length;
+                    document.getElementById("avgRating").textContent = (ratingData.averageRating || 0) + " ★";
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+            loadStats();
+        }
+    </script>
+</body>
+</html>

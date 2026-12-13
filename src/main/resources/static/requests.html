@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Learning Requests - SkillSwap</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .tabs { display: flex; gap: 10px; margin: 16px 0 20px; }
+        .tab-btn {
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            background: #e2e8f0;
+            color: #1e293b;
+        }
+        .tab-btn.active { background: #2563eb; color: #ffffff; }
+        .req-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 16px;
+        }
+        .req-card {
+            background: #ffffff;
+            padding: 18px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .status-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            width: fit-content;
+        }
+        .status-PENDING { background: #fef3c7; color: #92400e; }
+        .status-ACCEPTED { background: #dbeafe; color: #1e40af; }
+        .status-COMPLETED { background: #dcfce7; color: #166534; }
+        .status-REJECTED { background: #fee2e2; color: #991b1b; }
+        .req-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+        .btn-accept { background: #16a34a; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+        .btn-reject { background: #dc2626; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+        .btn-complete { background: #2563eb; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="navbar"></div>
+
+    <div class="container">
+        <h2>Learning Requests</h2>
+        <p>Manage your incoming and outgoing skill exchange requests.</p>
+
+        <div class="tabs">
+            <button id="tabReceived" class="tab-btn active" onclick="switchTab('received')">Received Requests</button>
+            <button id="tabSent" class="tab-btn" onclick="switchTab('sent')">Sent Requests</button>
+        </div>
+
+        <div id="statusMsg" class="message"></div>
+        <div id="requestsContainer" class="req-grid"></div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        requireAuth();
+        if (typeof renderNavbar === "function") renderNavbar("requests");
+
+        let currentTab = "received";
+        const statusMsg = document.getElementById("statusMsg");
+        const requestsContainer = document.getElementById("requestsContainer");
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById("tabReceived").classList.toggle("active", tab === "received");
+            document.getElementById("tabSent").classList.toggle("active", tab === "sent");
+            loadRequests();
+        }
+
+        async function loadRequests() {
+            statusMsg.textContent = "Loading requests...";
+            requestsContainer.innerHTML = "";
+            const url = currentTab === "received" ? "/api/requests/received" : "/api/requests/sent";
+
+            try {
+                const response = await fetch(url, {
+                    headers: { "Authorization": "Bearer " + getToken() }
+                });
+                if (!response.ok) throw new Error("Failed to load requests (Status: " + response.status + ")");
+
+                const requests = await response.json();
+                if (requests.length === 0) {
+                    statusMsg.textContent = currentTab === "received"
+                        ? "No received requests yet."
+                        : "You have not sent any requests yet.";
+                    return;
+                }
+
+                statusMsg.textContent = `Showing ${requests.length} request(s):`;
+                renderRequests(requests);
+            } catch (err) {
+                statusMsg.textContent = err.message;
+            }
+        }
+
+        function renderRequests(requests) {
+            requestsContainer.innerHTML = "";
+            requests.forEach(req => {
+                const status = req.status || "PENDING";
+                const senderName = (req.sender && req.sender.name) || req.senderName || "Student";
+                const receiverName = (req.receiver && req.receiver.name) || (req.mentor && req.mentor.name) || req.receiverName || "Mentor";
+                const skillText = (req.skill && (req.skill.skillName || req.skill.name)) || req.skillName || req.topic || "Skill Swap";
+                const messageText = req.message || "";
+
+                let actionsHtml = "";
+                if (currentTab === "received" && status === "PENDING") {
+                    actionsHtml = `
+                        <button class="btn-accept" onclick="updateRequestStatus(${req.id}, 'accept')">Accept</button>
+                        <button class="btn-reject" onclick="updateRequestStatus(${req.id}, 'reject')">Reject</button>
+                    `;
+                } else if (status === "ACCEPTED") {
+                    actionsHtml = `
+                        <button class="btn-complete" onclick="updateRequestStatus(${req.id}, 'complete')">Mark Completed</button>
+                    `;
+                }
+
+                const card = document.createElement("div");
+                card.className = "req-card";
+                card.innerHTML = `
+                    <span class="status-badge status-${status}">${status}</span>
+                    <h3 style="margin:4px 0;">${skillText}</h3>
+                    <p style="margin:0; color:#475569;">
+                        <strong>${currentTab === "received" ? "From:" : "To:"}</strong>
+                        ${currentTab === "received" ? senderName : receiverName}
+                    </p>
+                    ${messageText ? `<p style="margin:4px 0; color:#334155;">"${messageText}"</p>` : ""}
+                    ${actionsHtml ? `<div class="req-actions">${actionsHtml}</div>` : ""}
+                `;
+                requestsContainer.appendChild(card);
+            });
+        }
+
+        async function updateRequestStatus(requestId, action) {
+            try {
+                const response = await fetch(`/api/requests/${requestId}/${action}`, {
+                    method: "PUT",
+                    headers: { "Authorization": "Bearer " + getToken() }
+                });
+                if (!response.ok) {
+                    const errText = await response.text();
+                    throw new Error(errText || "Action failed");
+                }
+                loadRequests();
+            } catch (err) {
+                alert("Error: " + err.message);
+            }
+        }
+
+        loadRequests();
+    </script>
+</body>
+</html>

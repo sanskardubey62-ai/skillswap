@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Recommendations - SkillSwap</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .rec-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 18px;
+            margin-top: 20px;
+        }
+        .rec-card {
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border-left: 4px solid #2563eb;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .rec-header { display: flex; justify-content: space-between; align-items: center; }
+        .rec-header h3 { margin: 0; color: #1e293b; }
+        .score-badge {
+            background: #dbeafe;
+            color: #1e40af;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 14px;
+            font-size: 0.85rem;
+        }
+        .rec-reason {
+            background: #f8fafc;
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            color: #334155;
+        }
+        .skill-tag {
+            display: inline-block;
+            background: #dcfce7;
+            color: #166534;
+            padding: 3px 9px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin: 3px 4px 3px 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar"></div>
+
+    <div class="container">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+                <h2>AI Skill Recommendations</h2>
+                <p>Recommended mentors matched to your skills and learning goals.</p>
+            </div>
+            <button class="btn" onclick="loadRecommendations()">Refresh Matches</button>
+        </div>
+
+        <div id="statusMsg" class="message"></div>
+        <div id="recContainer" class="rec-grid"></div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        requireAuth();
+        if (typeof renderNavbar === "function") renderNavbar("recommendations");
+
+        const statusMsg = document.getElementById("statusMsg");
+        const recContainer = document.getElementById("recContainer");
+
+        async function loadRecommendations() {
+            statusMsg.textContent = "Loading AI recommendations...";
+            recContainer.innerHTML = "";
+
+            try {
+                const response = await fetch("/api/recommendations", {
+                    headers: { "Authorization": "Bearer " + getToken() }
+                });
+                if (!response.ok) throw new Error("Failed to load recommendations (Status: " + response.status + ")");
+
+                const data = await response.json();
+                const list = Array.isArray(data) ? data : (data.recommendations || []);
+
+                if (list.length === 0) {
+                    statusMsg.textContent = "No matches found yet. Add TEACH and LEARN skills in My Skills first.";
+                    return;
+                }
+
+                statusMsg.textContent = `Found ${list.length} recommended match(es):`;
+                renderRecommendations(list);
+            } catch (err) {
+                statusMsg.textContent = err.message;
+            }
+        }
+
+        function renderRecommendations(list) {
+            recContainer.innerHTML = "";
+            list.forEach(rec => {
+                const name = rec.studentName || rec.mentorName || rec.name || "Student";
+                const dept = rec.department || "N/A";
+                const score = rec.matchScore !== undefined ? rec.matchScore : (rec.score !== undefined ? rec.score : null);
+                const reason = rec.reason || rec.explanation || rec.aiReason || "Skill exchange match";
+                const skills = rec.matchingSkills || rec.teachSkills || rec.skills || [];
+
+                const skillsHtml = Array.isArray(skills) && skills.length > 0
+                    ? skills.map(s => `<span class="skill-tag">${typeof s === "string" ? s : (s.skillName || s.name)}</span>`).join("")
+                    : "";
+
+                const card = document.createElement("div");
+                card.className = "rec-card";
+                card.innerHTML = `
+                    <div class="rec-header">
+                        <h3>${name}</h3>
+                        ${score !== null ? `<span class="score-badge">Score: ${score}</span>` : ""}
+                    </div>
+                    <p style="margin:0; color:#475569;"><strong>Department:</strong> ${dept}</p>
+                    ${skillsHtml ? `<div>${skillsHtml}</div>` : ""}
+                    <div class="rec-reason">${reason}</div>
+                `;
+                recContainer.appendChild(card);
+            });
+        }
+
+        loadRecommendations();
+    </script>
+</body>
+</html>
